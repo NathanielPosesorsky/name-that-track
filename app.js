@@ -361,11 +361,38 @@ function jsonp(url, ms = 8000) {
     document.head.appendChild(s);
   });
 }
+const DIAG = { itOk: 0, itFail: 0, itRate: 0, itErr: '', noMatch: 0, noOpts: 0, noCand: 0, dzOk: 0 };
+let itFails = 0;
 async function itunes(term) {
+  if (itFails >= 3) return { results: [], down: true };
   await waitOnline();
   await itThrottle();
   const url = 'https://itunes.apple.com/search?media=music&entity=song&limit=15&country=' + itCountry + '&term=' + encodeURIComponent(term);
-  try { return await jsonp(url); } catch { return { results: [] }; }
+  // iTunes sends CORS headers, so a plain fetch works; JSONP is the fallback.
+  try {
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 7000);
+    const r = await fetch(url, { signal: ctl.signal }); clearTimeout(tm);
+    if (r.status === 403 || r.status === 429) { DIAG.itRate++; throw new Error('rate'); }
+    if (!r.ok) throw new Error('http ' + r.status);
+    const d = JSON.parse((await r.text()).trim());
+    itFails = 0; DIAG.itOk++; return d || { results: [] };
+  } catch (e) { DIAG.itErr = String(e && e.message || e).slice(0, 40); }
+  try { const d = await jsonp(url, 6000); itFails = 0; DIAG.itOk++; return d || { results: [] }; }
+  catch { itFails++; DIAG.itFail++; return { results: [], down: true }; }
+}
+// Backup clip source: Deezer's free search API (30-second MP3 previews).
+let dzFails = 0;
+async function deezer(q) {
+  if (dzFails >= 3) return [];
+  await waitOnline();
+  try {
+    const d = await jsonp('https://api.deezer.com/search?limit=15&output=jsonp&q=' + encodeURIComponent(q), 6000);
+    dzFails = 0; DIAG.dzOk++;
+    return ((d && d.data) || []).map((x) => ({
+      kind: 'song', trackName: x.title, artistName: x.artist && x.artist.name,
+      collectionName: x.album && x.album.title, trackTimeMillis: (x.duration || 0) * 1000, previewUrl: x.preview,
+    }));
+  } catch { dzFails++; return []; }
 }
 const JUNK = /karaoke|tribute|made famous|in the style of|originally performed|cover version|lullaby renditions|piano version of/i;
 function bestClip(results, t) {
@@ -401,11 +428,16 @@ async function findClip(t) {
   const title = cleanTitle(t.name);
   let d = await itunes(artist + ' ' + title);
   let hit = bestClip(d.results, t);
-  if (!hit && (!d.results || d.results.length === 0)) {
+  if (!hit && !d.down && (!d.results || d.results.length === 0)) {
     d = await itunes(title);
     hit = bestClip(d.results, t);
   }
-  return hit ? { url: hit.previewUrl.replace(/^http:/, 'https:') } : null;
+  if (!hit) {
+    let r = await deezer('artist:"' + artist + '" track:"' + title + '"');
+    hit = bestClip(r, t);
+    if (!hit && !r.length) { r = await deezer(artist + ' ' + title); hit = bestClip(r, t); }
+  }
+  return hit && hit.previewUrl ? { url: hit.previewUrl.replace(/^http:/, 'https:') } : null;
 }
 
 // ---------- artist data + Wikipedia facts ----------
@@ -549,6 +581,9 @@ async function pickCandidate(src) {
   }
   return t;
 }
+function diagText() {
+  return 'clips ' + DIAG.itOk + '/' + DIAG.itFail + '/' + DIAG.itRate + ', dz ' + DIAG.dzOk + ', nomatch ' + DIAG.noMatch + ', noopts ' + DIAG.noOpts + ', nocand ' + DIAG.noCand + ', known ' + P.known.length + ', disc ' + P.disc.length + (DIAG.itErr ? ', ' + DIAG.itErr : '');
+}
 function genresOf(t) {
   const g = P.artistGenres.get(t.artists[0].id);
   if (g && g.length) return g;
@@ -603,13 +638,13 @@ async function prepareRound(idx, token) {
     if (token !== G.token) return null;
     let t = await pickCandidate(src);
     if (!t && G.mode === 'mix') { src = src === 'known' ? 'discover' : 'known'; t = await pickCandidate(src); }
-    if (!t) return null;
+    if (!t) { DIAG.noCand++; return null; }
     G.used.add(t.id); G.usedKeys.add(t.key);
     const built = buildOptions(t);
-    if (!built) continue;
+    if (!built) { DIAG.noOpts++; continue; }
     const clip = await findClip(t).catch(() => null);
     if (token !== G.token) return null;
-    if (!clip) continue;
+    if (!clip) { DIAG.noMatch++; continue; }
     const el = nextAudioEl();
     await unlockP;
     el.src = clip.url;
@@ -655,7 +690,7 @@ async function startGame() {
     $('count-msg').textContent = 'Loading the first clip…';
     const first = await prepareRound(0, token);
     if (token !== G.token) return;
-    if (!first) throw Object.assign(new Error('noclip'), { msg: 'Could not find playable clips right now. Please try again.' });
+    if (!first) throw Object.assign(new Error('noclip'), { msg: 'Could not find playable clips right now. Please try again. (Details: ' + diagText() + ')' });
     G.cur = first;
     if (G.mode !== 'known') ensureDiscover(Math.min(G.len + 10, 45)).catch(() => {});
     queueNext();
