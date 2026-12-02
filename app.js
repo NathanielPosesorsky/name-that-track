@@ -739,7 +739,7 @@ async function startGame() {
     show('start');
     showErr('start-err', e.msg || (e.rate ? 'Spotify has hit its request limit for this app. Wait a few minutes and try again.'
       : e.net ? 'No connection to Spotify. Check your internet and try again.'
-      : e.status === 403 ? 'Spotify refused a request (' + (e.path || '?') + '). If this keeps happening, check that your account is listed under User Management in your Spotify developer app.'
+      : e.status === 403 ? 'Spotify refused a request (' + (e.path || '?') + (e.body && e.body.error && e.body.error.message ? ': ' + String(e.body.error.message).slice(0, 80) : '') + '). If this keeps happening, check that your account is listed under User Management in your Spotify developer app.'
       : 'Something went wrong loading songs. Please try again.' + (e.status ? ' (Spotify ' + e.status + ' ' + (e.path || '') + ')' : '')));
   }
 }
