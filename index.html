@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=8">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 <div id="app">
@@ -67,6 +67,12 @@
         <button role="radio" data-v="known"><b>Songs I Know</b><span>Liked, top and recently played</span></button>
         <button role="radio" data-v="discover"><b>Discover</b><span>New to you, matched to your taste</span></button>
         <button role="radio" data-v="mix"><b>Mix</b><span>Half and half, shuffled</span></button>
+      </div>
+
+      <h2 class="group-label">Language</h2>
+      <div class="seg seg-row seg-2" id="seg-lang" role="radiogroup">
+        <button role="radio" data-v="en"><b>English</b><span>English songs</span></button>
+        <button role="radio" data-v="he"><b>עברית</b><span>Hebrew songs</span></button>
       </div>
 
       <h2 class="group-label">Game length</h2>
@@ -125,8 +131,8 @@
         <div id="card-result" class="card-result"></div>
       </div>
       <div class="card-body">
-        <h2 id="card-title" class="card-title"></h2>
-        <p id="card-artist" class="card-artist"></p>
+        <h2 id="card-title" class="card-title" dir="auto"></h2>
+        <p id="card-artist" class="card-artist" dir="auto"></p>
         <p id="card-album" class="card-album"></p>
 
         <div class="card-actions">
@@ -186,7 +192,7 @@
 <audio id="audio-a" preload="auto" playsinline></audio>
 <audio id="audio-b" preload="auto" playsinline></audio>
 
-<script src="config.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="config.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

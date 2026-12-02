@@ -56,6 +56,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,-apple-system,
 .group-label{font-size:15px;font-weight:700;color:var(--muted);margin:18px 0 8px}
 .seg{display:grid;gap:8px}
 .seg-row{grid-template-columns:repeat(3,minmax(0,1fr))}
+.seg-2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .seg button{appearance:none;font-family:inherit;text-align:left;background:var(--s1);color:var(--ink);border:2px solid var(--s2);border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:2px;cursor:pointer;transition:border-color .2s,background .2s,transform .12s}
 .seg button:active{transform:scale(.98)}
 .seg button b{font-size:18px}
