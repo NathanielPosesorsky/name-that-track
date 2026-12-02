@@ -297,14 +297,29 @@ function buildQueries(topArtists) {
   P.known.forEach((t) => { const a = t.artists[0]; const c = counts.get(a.id) || { name: a.name, n: 0 }; c.n += 3; counts.set(a.id, c); });
   const aq = [...counts.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 20)
     .map(([id, c]) => ({ q: 'artist:"' + c.name.replace(/"/g, '') + '"', bucket: 'artist:' + id, artistName: c.name, off: 0, done: false }));
-  // Interleave genre and artist searches.
-  const out = []; const g2 = shuffle(gq), a2 = shuffle(aq);
-  while (g2.length || a2.length) { if (g2.length) out.push(g2.shift()); if (a2.length) out.push(a2.shift()); if (a2.length) out.push(a2.shift()); }
+  // New artists: popular English-language styles around the years you listen to, from artists you don't play yet.
+  const yr = new Date().getFullYear();
+  const bq = [];
+  BROAD.forEach((g) => {
+    bq.push({ q: 'genre:"' + g + '" year:' + Math.max(1960, y - 8) + '-' + Math.min(y + 5, yr), bucket: g, off: 0, done: false, newOnly: true });
+    bq.push({ q: 'genre:"' + g + '" year:' + (yr - 4) + '-' + yr, bucket: g, off: 0, done: false, newOnly: true });
+  });
+  // Interleave: your genres, your artists, new artists.
+  const out = []; const g2 = shuffle(gq), a2 = shuffle(aq), b2 = shuffle(bq);
+  while (g2.length || a2.length || b2.length) {
+    if (g2.length) out.push(g2.shift());
+    if (a2.length) out.push(a2.shift());
+    if (b2.length) out.push(b2.shift());
+  }
+  P.knownArtists = new Set(P.known.map((t) => t.artists[0].id).concat([...P.topArtistIds]));
   P.queries = out;
   P.qi = 0;
   const all = P.known.map((t) => t.name + ' ' + t.artists[0].name);
   P.latin = all.length ? all.filter((x) => !NON_LATIN.test(x)).length / all.length : 1;
 }
+const BROAD = ['pop', 'rock', 'hip hop', 'r&b', 'indie', 'alternative rock', 'dance pop', 'country', 'singer-songwriter', 'edm', 'pop punk', 'soul'];
+// Common Spanish/Portuguese/Italian words: Discover keeps to English-language songs.
+const NOT_ENGLISH = /\b(el|los|las|que|mi|tu|amor|coraz[oó]n|contigo|para|por|una|yo|te|quiero|eres|nada|vida|como|eu|voc[eê]|n[aã]o|meu|minha|cuore|ti amo|baila|bailar|noche|mujer|beb[eé]|perreo|mami|papi)\b/i;
 const NON_LATIN = /[\u0370-\u03FF\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u0900-\u0DFF\u0E00-\u0E7F\u1100-\u11FF\u3040-\u30FF\u3130-\u318F\u4E00-\u9FFF\uAC00-\uD7AF\uFB50-\uFDFF\uFE70-\uFEFF]/;
 let discBusy = null;
 function discoverBatch() {
@@ -324,7 +339,9 @@ function discoverBatch() {
     let fresh = items.map((t) => mkTrack(t, 'discover', q.bucket)).filter((t) => t
       && !P.knownIds.has(t.id) && !P.knownKeys.has(t.key) && !P.discIds.has(t.id) && !P.discKeys.has(t.key)
       && (!q.artistName || t.artists.some((a) => norm(a.name) === norm(q.artistName)))
-      && !(P.latin >= 0.85 && NON_LATIN.test(t.name + ' ' + t.artists.map((a) => a.name).join(' '))));
+      && !(P.latin >= 0.85 && NON_LATIN.test(t.name + ' ' + t.artists.map((a) => a.name).join(' ')))
+      && !(P.latin >= 0.85 && NOT_ENGLISH.test(cleanTitle(t.name)))
+      && !(q.newOnly && t.artists.some((a) => P.knownArtists && P.knownArtists.has(a.id))));
     if (fresh.length) {
       const saved = await libContains(fresh.map((t) => t.uri));
       fresh = fresh.filter((t) => !saved[t.uri]);
