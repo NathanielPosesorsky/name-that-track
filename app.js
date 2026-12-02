@@ -160,7 +160,7 @@ async function sp(path, opts = {}, attempt = 0) {
   }
   if (res.status >= 500 && attempt < 2) { await sleep(1000); return sp(path, opts, attempt + 1); }
   if (!res.ok) {
-    const e = new Error('Spotify ' + res.status); e.status = res.status;
+    const e = new Error('Spotify ' + res.status); e.status = res.status; e.path = url.replace(API, '').split('?')[0];
     try { e.body = await res.json(); } catch {}
     throw e;
   }
@@ -331,8 +331,8 @@ function discoverBatch() {
     const q = live[Math.min(live.length - 1, Math.floor(Math.pow(Math.random(), 1.6) * live.length))];
     const off = q.off === 0 ? rand(40) : q.off;
     let r;
-    try { r = await sp('/search?type=track&market=from_token&limit=10&offset=' + off + '&q=' + encodeURIComponent(q.q)); }
-    catch (e) { if (e.status === 400) { q.done = true; return 0; } throw e; }
+    try { r = await sp('/search?type=track&market=' + itCountry + '&limit=10&offset=' + off + '&q=' + encodeURIComponent(q.q)); }
+    catch (e) { if (e.status === 400 || e.status === 403 || e.status === 404) { q.done = true; DIAG.searchErr = e.status; return 0; } throw e; }
     const items = (r && r.tracks && r.tracks.items) || [];
     q.off = off + 10;
     if (items.length < 10 || q.off > 150) q.done = true;
@@ -739,8 +739,8 @@ async function startGame() {
     show('start');
     showErr('start-err', e.msg || (e.rate ? 'Spotify has hit its request limit for this app. Wait a few minutes and try again.'
       : e.net ? 'No connection to Spotify. Check your internet and try again.'
-      : e.status === 403 ? 'Spotify refused access. Make sure your account is listed under User Management in your Spotify developer app.'
-      : 'Something went wrong loading songs. Please try again.'));
+      : e.status === 403 ? 'Spotify refused a request (' + (e.path || '?') + '). If this keeps happening, check that your account is listed under User Management in your Spotify developer app.'
+      : 'Something went wrong loading songs. Please try again.' + (e.status ? ' (Spotify ' + e.status + ' ' + (e.path || '') + ')' : '')));
   }
 }
 async function countdown(token) {
