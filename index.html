@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Name That Track</title>
+<meta name="description" content="A speed music trivia game played with your Spotify library.">
+<meta name="theme-color" content="#0e0d13">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Name That Track">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- SETUP: first launch, no Client ID yet -->
+  <section id="v-setup" class="view" hidden>
+    <div class="wrap center-col">
+      <div class="logo-record" aria-hidden="true"><div class="label"></div></div>
+      <h1 class="title">Name That Track</h1>
+      <p class="lede">One-time setup. Paste these into your Spotify developer app, then paste its Client ID below.</p>
+      <label class="field-label" for="redirect-url">Redirect URI</label>
+      <div class="copy-row">
+        <input id="redirect-url" class="field mono" readonly>
+        <button id="btn-copy" class="btn small">Copy</button>
+      </div>
+      <label class="field-label" for="client-id">Client ID</label>
+      <input id="client-id" class="field mono" placeholder="32 letters and numbers" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <p id="setup-err" class="err" hidden></p>
+      <button id="btn-save-id" class="btn primary big">Save and continue</button>
+    </div>
+  </section>
+
+  <!-- LOGIN -->
+  <section id="v-login" class="view" hidden>
+    <div class="wrap center-col">
+      <div class="logo-record spin" aria-hidden="true"><div class="label"></div></div>
+      <h1 class="title">Name That Track</h1>
+      <p class="lede">Hear a clip. Pick the song. Faster answers score more.</p>
+      <p id="login-err" class="err" hidden></p>
+      <button id="btn-login" class="btn primary big">Connect Spotify</button>
+      <button id="btn-reset-id" class="btn ghost small">Change Client ID</button>
+    </div>
+  </section>
+
+  <!-- START / MODE PICKER -->
+  <section id="v-start" class="view" hidden>
+    <div class="wrap">
+      <header class="start-head">
+        <div>
+          <h1 class="title sm">Name That Track</h1>
+          <p id="hello" class="muted"></p>
+        </div>
+        <button id="btn-logout" class="btn ghost small">Log out</button>
+      </header>
+
+      <h2 class="group-label">Song pool</h2>
+      <div class="seg seg-col" id="seg-mode" role="radiogroup">
+        <button role="radio" data-v="known"><b>Songs I Know</b><span>Liked, top and recently played</span></button>
+        <button role="radio" data-v="discover"><b>Discover</b><span>New to you, matched to your taste</span></button>
+        <button role="radio" data-v="mix"><b>Mix</b><span>Half and half, shuffled</span></button>
+      </div>
+
+      <h2 class="group-label">Game length</h2>
+      <div class="seg seg-row" id="seg-len" role="radiogroup">
+        <button role="radio" data-v="10"><b>Quick</b><span>10 songs</span></button>
+        <button role="radio" data-v="20"><b>Standard</b><span>20 songs</span></button>
+        <button role="radio" data-v="30"><b>Marathon</b><span>30 songs</span></button>
+      </div>
+
+      <div class="best-row"><span>Best</span><b id="best-val">–</b></div>
+      <p id="start-err" class="err" hidden></p>
+      <button id="btn-start" class="btn primary big">Start</button>
+      <p class="fine">Clips: Apple iTunes previews · Artist facts: Wikipedia</p>
+    </div>
+  </section>
+
+  <!-- LOADING / COUNTDOWN -->
+  <section id="v-count" class="view" hidden>
+    <div class="count-wrap">
+      <div id="count-num" class="count-num">3</div>
+      <p id="count-msg" class="muted">Finding songs…</p>
+    </div>
+  </section>
+
+  <!-- ROUND -->
+  <section id="v-round" class="view" hidden>
+    <div class="round">
+      <header class="hud">
+        <div class="hud-left">
+          <div id="round-label" class="round-label">Song 1 / 10 · Mix</div>
+          <div id="streak" class="streak" hidden></div>
+        </div>
+        <div class="hud-score"><span id="score">0</span><small>pts</small></div>
+      </header>
+      <div class="timer" aria-hidden="true"><div id="timer-fill" class="timer-fill"></div><span id="timer-pts" class="timer-pts">1000</span></div>
+
+      <div class="stage">
+        <div id="disc" class="disc" aria-hidden="true">
+          <div class="grooves"></div>
+          <div class="disc-label"><span id="disc-q">?</span></div>
+        </div>
+        <div id="eq" class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div id="points-pop" class="points-pop"></div>
+        <p id="round-status" class="muted round-status">Listen…</p>
+      </div>
+
+      <div id="answers" class="answers"></div>
+    </div>
+  </section>
+
+  <!-- SONG CARD -->
+  <section id="v-card" class="view card-view" hidden>
+    <div class="card-scroll">
+      <div class="card-art-wrap">
+        <img id="card-art" class="card-art" alt="">
+        <div id="card-result" class="card-result"></div>
+      </div>
+      <div class="card-body">
+        <h2 id="card-title" class="card-title"></h2>
+        <p id="card-artist" class="card-artist"></p>
+        <p id="card-album" class="card-album"></p>
+
+        <div class="card-actions">
+          <button id="btn-like" class="btn pill">♥ Add to Liked Songs</button>
+          <button id="btn-follow" class="btn pill">+ Follow Artist</button>
+          <a id="btn-open" class="btn pill" href="#" rel="noopener">Open in Spotify</a>
+        </div>
+
+        <div class="artist-box">
+          <div class="artist-head">
+            <img id="artist-img" class="artist-img" alt="">
+            <div>
+              <div id="artist-name" class="artist-name"></div>
+              <div id="artist-stats" class="artist-stats"></div>
+            </div>
+          </div>
+          <div id="artist-genres" class="chips"></div>
+          <ul id="artist-facts" class="facts"></ul>
+          <p id="facts-src" class="fine left" hidden>From Wikipedia</p>
+        </div>
+      </div>
+    </div>
+    <div class="card-foot">
+      <button id="btn-next" class="btn primary big">Next Song →</button>
+    </div>
+  </section>
+
+  <!-- END -->
+  <section id="v-end" class="view" hidden>
+    <div class="wrap">
+      <p id="end-mode" class="muted center"></p>
+      <div class="final">
+        <div id="final-score" class="final-score">0</div>
+        <div id="final-best" class="final-best"></div>
+      </div>
+      <div class="stats">
+        <div><b id="st-acc">0%</b><span>Accuracy</span></div>
+        <div><b id="st-avg">–</b><span>Avg answer</span></div>
+        <div><b id="st-fast">–</b><span>Fastest</span></div>
+        <div><b id="st-streak">0</b><span>Best streak</span></div>
+      </div>
+      <div class="end-buttons">
+        <button id="btn-again" class="btn primary big">Play Again</button>
+        <button id="btn-change" class="btn big">Change Mode</button>
+      </div>
+      <h2 class="group-label">Songs this game</h2>
+      <ul id="end-list" class="end-list"></ul>
+    </div>
+  </section>
+</div>
+
+<!-- Overlays -->
+<div id="net-banner" class="banner" hidden>No internet. Waiting to reconnect…</div>
+<div id="toast" class="toast" hidden></div>
+<label id="haptic-label" class="haptic" aria-hidden="true"><input type="checkbox" switch id="haptic-input" tabindex="-1"></label>
+
+<audio id="audio-a" preload="auto" playsinline></audio>
+<audio id="audio-b" preload="auto" playsinline></audio>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
