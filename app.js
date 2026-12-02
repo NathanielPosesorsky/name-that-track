@@ -272,7 +272,7 @@ async function loadKnown() {
   const total = (saved && saved.total) || 0;
   if (total > 50) {
     const pages = Math.floor((total - 1) / 50);
-    const offs = shuffle(Array.from({ length: pages }, (_, i) => (i + 1) * 50)).slice(0, 3);
+    const offs = shuffle(Array.from({ length: pages }, (_, i) => (i + 1) * 50)).slice(0, 8);
     const more = await Promise.allSettled(offs.map((o) => sp('/me/tracks?limit=50&offset=' + o)));
     more.forEach((m) => { if (m.status === 'fulfilled' && m.value) (m.value.items || []).forEach((it) => addKnown(it.track)); });
   }
@@ -286,20 +286,26 @@ async function loadKnown() {
   buildQueries(r[5].status === 'fulfilled' ? val(5) : null);
 }
 function buildQueries(topArtists) {
-  const genres = [...P.genreWeights.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map((g) => g[0]);
-  const q = genres.map((g) => ({ q: 'genre:"' + g + '"', bucket: g, off: 0, done: false }));
-  // Era searches near the music you play, for taste-adjacent variety (and as a fallback when Spotify has no genres).
+  const genres = [...P.genreWeights.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map((g) => g[0]);
+  const gq = genres.map((g) => ({ q: 'genre:"' + g + '"', bucket: g, off: 0, done: false }));
   const y = P.medianYear;
-  [[y - 4, y + 1], [y - 10, y - 4], [y + 1, Math.min(y + 6, new Date().getFullYear())]].forEach(([a, b]) => {
-    const gs = genres.length ? genres.slice(0, 4) : [''];
-    gs.forEach((g) => q.push({ q: (g ? 'genre:"' + g + '" ' : '') + 'year:' + a + '-' + b, bucket: g || 'era' + a, off: 0, done: false }));
-  });
-  if (!genres.length) {
-    ((topArtists && topArtists.items) || []).slice(0, 8).forEach((a) => q.push({ q: a.name, bucket: 'artist:' + a.id, off: 0, done: false, notArtist: a.id }));
-  }
-  P.queries = shuffle(q.slice(0, genres.length)).concat(shuffle(q.slice(genres.length)));
+  genres.slice(0, 4).forEach((g) => gq.push({ q: 'genre:"' + g + '" year:' + (y - 6) + '-' + Math.min(y + 4, new Date().getFullYear()), bucket: g, off: 0, done: false }));
+  // Artists you already play: their songs you haven't saved. Spotify no longer gives genres for many artists,
+  // so this keeps Discover on your taste even when genre searches are thin.
+  const counts = new Map();
+  ((topArtists && topArtists.items) || []).forEach((a, i) => counts.set(a.id, { name: a.name, n: 40 - Math.min(i, 30) }));
+  P.known.forEach((t) => { const a = t.artists[0]; const c = counts.get(a.id) || { name: a.name, n: 0 }; c.n += 3; counts.set(a.id, c); });
+  const aq = [...counts.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 20)
+    .map(([id, c]) => ({ q: 'artist:"' + c.name.replace(/"/g, '') + '"', bucket: 'artist:' + id, artistName: c.name, off: 0, done: false }));
+  // Interleave genre and artist searches.
+  const out = []; const g2 = shuffle(gq), a2 = shuffle(aq);
+  while (g2.length || a2.length) { if (g2.length) out.push(g2.shift()); if (a2.length) out.push(a2.shift()); if (a2.length) out.push(a2.shift()); }
+  P.queries = out;
   P.qi = 0;
+  const all = P.known.map((t) => t.name + ' ' + t.artists[0].name);
+  P.latin = all.length ? all.filter((x) => !NON_LATIN.test(x)).length / all.length : 1;
 }
+const NON_LATIN = /[\u0370-\u03FF\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u0900-\u0DFF\u0E00-\u0E7F\u1100-\u11FF\u3040-\u30FF\u3130-\u318F\u4E00-\u9FFF\uAC00-\uD7AF\uFB50-\uFDFF\uFE70-\uFEFF]/;
 let discBusy = null;
 function discoverBatch() {
   if (discBusy) return discBusy;
@@ -310,14 +316,15 @@ function discoverBatch() {
     const q = live[Math.min(live.length - 1, Math.floor(Math.pow(Math.random(), 1.6) * live.length))];
     const off = q.off === 0 ? rand(40) : q.off;
     let r;
-    try { r = await sp('/search?type=track&limit=10&offset=' + off + '&q=' + encodeURIComponent(q.q)); }
+    try { r = await sp('/search?type=track&market=from_token&limit=10&offset=' + off + '&q=' + encodeURIComponent(q.q)); }
     catch (e) { if (e.status === 400) { q.done = true; return 0; } throw e; }
     const items = (r && r.tracks && r.tracks.items) || [];
     q.off = off + 10;
     if (items.length < 10 || q.off > 150) q.done = true;
     let fresh = items.map((t) => mkTrack(t, 'discover', q.bucket)).filter((t) => t
       && !P.knownIds.has(t.id) && !P.knownKeys.has(t.key) && !P.discIds.has(t.id) && !P.discKeys.has(t.key)
-      && !(q.notArtist && t.artists[0].id === q.notArtist));
+      && (!q.artistName || t.artists.some((a) => norm(a.name) === norm(q.artistName)))
+      && !(P.latin >= 0.85 && NON_LATIN.test(t.name + ' ' + t.artists.map((a) => a.name).join(' '))));
     if (fresh.length) {
       const saved = await libContains(fresh.map((t) => t.uri));
       fresh = fresh.filter((t) => !saved[t.uri]);
@@ -563,6 +570,13 @@ function renderSeg() {
   renderBest();
 }
 
+// Remember the last 300 songs played on this device so new games favour songs you haven't heard lately.
+const RECENT = new Set((() => { try { return JSON.parse(LS.get('ntt.recent') || '[]'); } catch { return []; } })());
+function rememberHeard(id) {
+  RECENT.delete(id); RECENT.add(id);
+  const arr = [...RECENT].slice(-300);
+  LS.set('ntt.recent', JSON.stringify(arr));
+}
 function takeCandidate(src) {
   if (src === 'known') {
     while (G.qKnown.length) {
@@ -571,7 +585,9 @@ function takeCandidate(src) {
     }
     return null;
   }
-  const avail = P.disc.filter((t) => !G.used.has(t.id) && !G.usedKeys.has(t.key));
+  let avail = P.disc.filter((t) => !G.used.has(t.id) && !G.usedKeys.has(t.key));
+  const fresh = avail.filter((t) => !RECENT.has(t.id));
+  if (fresh.length) avail = fresh;
   return avail.length ? avail[rand(avail.length)] : null;
 }
 async function pickCandidate(src) {
@@ -602,7 +618,7 @@ function buildOptions(t) {
     let s = poolBonus + Math.random() * 1.5;
     s += genresOf(c).filter((g) => tg.has(g)).length ? 3 : 0;
     if (t.bucket && c.bucket === t.bucket) s += 2;
-    s -= (G.decoyUse.get(c.id) || 0) * 2 + (G.used.has(c.id) ? 1 : 0);
+    s -= (G.decoyUse.get(c.id) || 0) * 2 + (G.used.has(c.id) ? 1 : 0) + (RECENT.has(c.id) ? 1 : 0);
     if (t.year && c.year) { const dy = Math.abs(t.year - c.year); s += dy <= 3 ? 3 : dy <= 7 ? 2 : dy <= 12 ? 1 : 0; }
     cands.push({ c, s, ct, ca });
   };
@@ -684,7 +700,10 @@ async function startGame() {
       $('count-msg').textContent = 'Digging for new music…';
       await ensureDiscover(G.mode === 'discover' ? 10 : 6);
     }
-    G.qKnown = shuffle(P.known.slice());
+    // Songs heard in recent games go to the back of the line.
+    const fresh = shuffle(P.known.filter((t) => !RECENT.has(t.id)));
+    const heard = shuffle(P.known.filter((t) => RECENT.has(t.id)));
+    G.qKnown = heard.concat(fresh);
     if (G.mode === 'known' && P.known.length < 8) throw Object.assign(new Error('few'), { msg: 'Not enough songs in your library yet. Try Discover.' });
     if (G.mode === 'discover' && P.disc.length < 4) throw Object.assign(new Error('few'), { msg: 'Could not find new songs for your taste right now. Try again or pick Songs I Know.' });
     $('count-msg').textContent = 'Loading the first clip…';
@@ -847,6 +866,7 @@ function answer(i) {
   revealDisc(r);
   $('round-status').textContent = ok ? 'Correct!' : 'Not quite';
   G.results.push({ r, ok, timedOut: false, time: t, pts: pts + bonus });
+  rememberHeard(r.track.id);
   G.cardTimer = setTimeout(() => openCard(r), 1000);
 }
 function timeUp() {
@@ -863,6 +883,7 @@ function timeUp() {
   renderHud();
   $('round-status').textContent = "Time's up";
   G.results.push({ r, ok: false, timedOut: true, time: null, pts: 0 });
+  rememberHeard(r.track.id);
   G.cardTimer = setTimeout(() => openCard(r), 1000);
 }
 
