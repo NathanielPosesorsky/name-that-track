@@ -35,6 +35,7 @@ function showErr(id, msg) { const e = $(id); e.textContent = msg || ''; e.hidden
 
 // Haptics: Android vibrates; iOS 18+ Safari gives a tick when a switch checkbox is toggled during a tap.
 function buzz(kind) {
+  try { if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.haptic) { window.webkit.messageHandlers.haptic.postMessage(kind || 'tap'); return; } } catch {}
   try { navigator.vibrate && navigator.vibrate(kind === 'bad' ? [30, 50, 30] : 25); } catch {}
   try { $('haptic-label').click(); } catch {}
 }
