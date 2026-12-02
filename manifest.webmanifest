@@ -1,6 +1,6 @@
 {
-  "name": "Name That Track",
-  "short_name": "Name That Track",
+  "name": "Track Trivia",
+  "short_name": "Track Trivia",
   "description": "Speed music trivia with your Spotify library.",
   "start_url": "./",
   "scope": "./",

@@ -1,4 +1,4 @@
-/* Name That Track: client-side Spotify music trivia. No server, no secrets. */
+/* Track Trivia: client-side Spotify music trivia. No server, no secrets. */
 (() => {
 'use strict';
 
